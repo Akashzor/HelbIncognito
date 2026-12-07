@@ -4,15 +4,23 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 
 
-class Post(models.Model):
+class Game(models.Model):
     title = models.CharField(max_length=100)
-    content = models.TextField()
-    date_posted = models.DateTimeField(default=timezone.now)
-    author = models.ForeignKey(User, on_delete=models.CASCADE)
-    note = models.CharField(max_length=30, default="")
-
+    short_description = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now)
+    creator = models.ForeignKey(User, on_delete=models.CASCADE)
+    
     def __str__(self):
         return self.title
 
     def get_absolute_url(self):
-        return reverse('post-detail', kwargs={'pk': self.pk})
+        return reverse('game-detail', kwargs={'pk': self.pk})
+
+class Message(models.Model):
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="messages")
+    author = models.ForeignKey(User, on_delete=models.CASCADE)
+    content = models.CharField(max_length=200)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    def __str__(self):
+        return f"{self.author.username}: {self.content[:30]}"

@@ -1,5 +1,8 @@
-from django.shortcuts import render
+from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
+from django.views.decorators.http import require_POST
 from django.views.generic import (
     ListView,
     DetailView,
@@ -7,61 +10,94 @@ from django.views.generic import (
     UpdateView,
     DeleteView
 )
-from .models import Post
+from .forms import MessageForm
+from .models import Game
 
 
 def home(request):
     context = {
-        'posts': Post.objects.all()
+        'games': Game.objects.all()
     }
-    return render(request, 'blog/home.html', context)
+    return render(request, 'game/home.html', context)
 
 
-class PostListView(ListView):
-    model = Post
+class GameListView(ListView):
+    model = Game
     template_name = 'blog/home.html'  # <app>/<model>_<viewtype>.html
-    context_object_name = 'posts'
-    ordering = ['-date_posted']
+    context_object_name = 'games'
+    ordering = ['-created_at']
 
 
-class PostDetailView(DetailView):
-    model = Post
+class GameDetailView(DetailView):
+    model = Game
 
 
-class PostCreateView(LoginRequiredMixin, CreateView):
-    model = Post
-    fields = ['title', 'content', 'note']
+class GameCreateView(LoginRequiredMixin, CreateView):
+    model = Game
+    fields = ['title', 'short_description']
 
     def form_valid(self, form):
-        form.instance.author = self.request.user
+        form.instance.creator = self.request.user
         return super().form_valid(form)
 
 
-class PostUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
-    model = Post
-    fields = ['title', 'content', 'note']
+class GameUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
+    model = Game
+    fields = ['title', 'short_description']
 
     def form_valid(self, form):
-        form.instance.author = self.request.user
+        form.instance.creator = self.request.user
         return super().form_valid(form)
 
     def test_func(self):
-        post = self.get_object()
-        if self.request.user == post.author:
+        game = self.get_object()
+        if self.request.user == game.creator:
             return True
         return False
 
 
-class PostDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
-    model = Post
+class GameDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
+    model = Game
     success_url = '/'
 
     def test_func(self):
-        post = self.get_object()
-        if self.request.user == post.author:
+        game = self.get_object()
+        if self.request.user == game.creator:
             return True
         return False
 
+@login_required
+@require_POST
+def send_message(request, pk):
+    game = get_object_or_404(Game, pk=pk)
+    form = MessageForm(request.POST)
+    if form.is_valid():
+        message = form.save(commit=False)  # build the Message without saving it yet
+        message.game = game
+        message.author = request.user
+        message.save()
+    return redirect("game-detail", pk=game.pk)
+
+def api_messages(request, pk):
+    """Return, as JSON, the messages of a game newer than the id given in ?after=."""
+    game = get_object_or_404(Game, pk=pk)
+    last_known_id = int(request.GET.get("after", 0))
+    new_messages = (
+        game.messages.filter(id__gt=last_known_id)
+        .select_related("author")
+        .order_by("id")
+    )
+    return JsonResponse({
+        "messages": [
+            {
+                "id": message.id,
+                "author": message.author.username,
+                "content": message.content,
+                "created_at": message.created_at.strftime("%H:%M:%S"),
+            }
+            for message in new_messages
+        ]
+    })
 
 def about(request):
     return render(request, 'blog/about.html', {'title': 'About'})

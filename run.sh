@@ -20,10 +20,10 @@ else
 fi
 
 # 2. Installer les dépendances
-if [ -f "requirements.txt" ]; then
+if [ -f "ressource/requirements.txt" ]; then
     echo "Installation des dépendances..."
     pip install --upgrade pip
-    pip install -r requirements.txt
+    pip install -r ressource/requirements.txt
 else
     echo "requirements.txt introuvable"
     exit 1
