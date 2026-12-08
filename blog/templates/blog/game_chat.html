@@ -1,0 +1,32 @@
+{% extends "blog/base.html" %}
+{% load static %}
+
+{% block content %}
+    <div class="card mb-3">
+        <div class="card-header">Chat</div>
+        <div class="card-body" >
+            <div id="chat-box"
+                data-messages-url="{% url 'game-api-messages' object.id %}"
+                style="height: 300px; overflow-y: auto;"></div>
+        </div>
+    </div>
+    {% if user.is_authenticated %}
+        <form id="chat-form" method="POST" 
+               action="{% url 'game-send-message' object.id %}"
+               data-cooldown-seconds="{{ object.cooldown_seconds }}">
+            
+            {% csrf_token %}
+            <div class="input-group">
+                <input type="text" name="content" class="form-control"
+                        maxlength="{{ object.max_message_length }}" required autocomplete="off" placeholder="Your message">
+                <div class="input-group-append">
+                    <button type="submit" class="btn btn-primary">Send</button>
+                </div>
+            </div>
+        </form>
+        <small id="chat-status" class="text-muted"></small>
+        <script src="{% static 'blog/js/game.js' %}"></script>
+    {% else %}
+        <p class="text-muted">Please log in to send messages.</p>
+    {% endif %}
+{% endblock content %}

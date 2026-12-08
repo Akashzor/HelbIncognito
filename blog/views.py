@@ -1,4 +1,5 @@
 from django.shortcuts import render, get_object_or_404, redirect
+from django.core.exceptions import ValidationError
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
@@ -12,6 +13,7 @@ from django.views.generic import (
 )
 from .forms import MessageForm
 from .models import Game
+from . import services
 
 
 def home(request):
@@ -34,7 +36,8 @@ class GameDetailView(DetailView):
 
 class GameCreateView(LoginRequiredMixin, CreateView):
     model = Game
-    fields = ['title', 'short_description']
+    fields = ['title', 'short_description', 'rounds_count', 'min_players',
+            'cooldown_seconds', 'max_message_length']
 
     def form_valid(self, form):
         form.instance.creator = self.request.user
@@ -43,7 +46,8 @@ class GameCreateView(LoginRequiredMixin, CreateView):
 
 class GameUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
     model = Game
-    fields = ['title', 'short_description']
+    fields = ['title', 'short_description', 'rounds_count', 'min_players',
+            'cooldown_seconds', 'max_message_length']
 
     def form_valid(self, form):
         form.instance.creator = self.request.user
@@ -67,16 +71,25 @@ class GameDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
         return False
 
 @login_required
+def game_chat(request, pk):
+    game = get_object_or_404(Game, pk=pk)
+    return render(request, "blog/game_chat.html", {"object": game})
+
+@login_required
 @require_POST
 def send_message(request, pk):
     game = get_object_or_404(Game, pk=pk)
-    form = MessageForm(request.POST)
-    if form.is_valid():
-        message = form.save(commit=False)  # build the Message without saving it yet
-        message.game = game
-        message.author = request.user
-        message.save()
-    return redirect("game-detail", pk=game.pk)
+    try:
+        message = services.send_message(game, request.user, request.POST.get("content", ""))
+    except services.CooldownError as error:
+        # 429 = "Too Many Requests"; retry_after is the remaining delay in seconds
+        return JsonResponse(
+            {"error": error.messages[0], "retry_after": error.remaining_seconds},
+            status=429,
+        )
+    except ValidationError as error:
+        return JsonResponse({"error": error.messages[0]}, status=400)
+    return JsonResponse({"id": message.id})
 
 def api_messages(request, pk):
     """Return, as JSON, the messages of a game newer than the id given in ?after=."""

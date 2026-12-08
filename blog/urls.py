@@ -16,6 +16,7 @@ urlpatterns = [
     path('game/<int:pk>/delete/', GameDeleteView.as_view(), name='game-delete'),
     path('game/<int:pk>/send/', views.send_message, name='game-send-message'),
     path('game/<int:pk>/api/messages/', views.api_messages, name='game-api-messages'),
+    path('game/<int:pk>/chat/', views.game_chat, name='game-chat'),
     path('about/', views.about, name='game-about'),
     path('contact/', views.contact, name='blog-contact'),
 ]
